@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SmartBooking.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4da5194e1f555965b9cba3c45bc54897dfddf235")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c4053e6928fe707c3613f11cab91a3427e1655d4")]
 [assembly: System.Reflection.AssemblyProductAttribute("SmartBooking.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SmartBooking.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
