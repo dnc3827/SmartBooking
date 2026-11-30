@@ -237,7 +237,9 @@ namespace SmartBooking.Tests
 
             // --- 3. ASSERT (Nghiệm thu) ---
             // Đảm bảo hệ thống phát hiện ra IDOR và ném lỗi từ chối quyền
-            await act.Should().ThrowAsync<AppException>();
+            // Đảm bảo hệ thống phát hiện ra IDOR và ném đúng lỗi 403 Forbidden
+            var exception = await act.Should().ThrowAsync<AppException>();
+            exception.Which.StatusCode.Should().Be(403);
 
             // Bồi thêm 1 lớp bảo vệ: Đảm bảo dữ liệu trong DB không bị thay đổi (Status vẫn là Pending)
             var dbAppointment = await context.Appointments.FindAsync(targetAppointmentId);
@@ -438,6 +440,75 @@ namespace SmartBooking.Tests
             exception.Which.StatusCode.Should().Be(404);
 
             mockPaymentGateway.Verify(
+                x => x.RefundCustomerAsync(It.IsAny<int>(), It.IsAny<decimal>()),
+                Times.Never);
+        }
+
+        [Theory]
+        [InlineData("Cancelled")]
+        [InlineData("Completed")]
+        public async Task CancelAppointmentAsync_WhenStatusIsCancelledOrCompleted_ShouldThrow400AndNotRefund(string currentStatus)
+        {
+            // --- 1. ARRANGE ---
+            var options = new DbContextOptionsBuilder<SmartBookingDbContext>()
+                .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+                .Options;
+
+            await using var context = new SmartBookingDbContext(options);
+
+            int customerId = 1;
+            int appointmentId = 1;
+            // Đặt lịch ở tương lai +48h theo DateTime.Now để khớp với hàm gốc
+            // và đảm bảo lỗi 400 đến từ Status chứ không phải do lịch ở quá khứ
+            DateTime futureDateTime = DateTime.Now.AddHours(48);
+
+            var appointment = new Appointment
+            {
+                AppointmentId = appointmentId,
+                CustomerId = customerId,
+                BarberId = 1,
+                AppointmentDate = DateOnly.FromDateTime(futureDateTime),
+                StartTime = TimeOnly.FromDateTime(futureDateTime),
+                Status = currentStatus,
+                Services = new List<Service>
+                {
+                    new Service
+                    {
+                        ServiceName = "Cắt tóc",
+                        Price = 100_000m,
+                        DurationMinutes = 30
+                    }
+                }
+            };
+
+            context.Appointments.Add(appointment);
+            await context.SaveChangesAsync();
+
+            var paymentGatewayMock = new Mock<IPaymentGateway>();
+            var promotionServiceMock = new Mock<IPromotionService>();
+            var lockFactoryMock = new Mock<IDistributedLockFactory>();
+
+            var appointmentService = new AppointmentService(
+                context,
+                paymentGatewayMock.Object,
+                promotionServiceMock.Object,
+                lockFactoryMock.Object);
+
+            // --- 2. ACT ---
+            Func<Task> act = async () => await appointmentService.CancelAppointmentAsync(customerId, appointmentId);
+
+            // --- 3. ASSERT ---
+            // 1. Ném đúng AppException với mã 400
+            var exception = await act.Should().ThrowAsync<AppException>();
+            exception.Which.StatusCode.Should().Be(400);
+
+            // 2. Trạng thái trong InMemory DB giữ nguyên, không bị ghi đè
+            var appointmentInDb = await context.Appointments.FindAsync(appointmentId);
+            appointmentInDb.Should().NotBeNull();
+            appointmentInDb!.Status.Should().Be(currentStatus);
+
+            // 3. Tuyệt đối không gọi phương thức hoàn tiền
+            paymentGatewayMock.Verify(
                 x => x.RefundCustomerAsync(It.IsAny<int>(), It.IsAny<decimal>()),
                 Times.Never);
         }
